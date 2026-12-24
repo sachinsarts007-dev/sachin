@@ -99,28 +99,72 @@ document.addEventListener('keydown', e => {
   if (e.key === 'Escape' && lightbox.classList.contains('open')) closeLightbox();
 });
 
-// Instant Quote & Order Builder (₹500 per head, A4 & A3 only)
+// Instant Quote & Order Builder (₹500 per head, A4 & A3 only) with smooth count-up
 const PRICE_PER_HEAD = 500;
 const WHATSAPP_NUMBER = '919567300751';
 
 let selectedHeads = 1;
 let selectedSize = 'A4';
 let sizeExtra = 0;
+let displayedTotal = PRICE_PER_HEAD;
+let rafId = null;
+let pulseTimeout = null;
 
 const totalPriceEl = document.getElementById('totalPrice');
 const summaryTextEl = document.getElementById('summaryText');
 const whatsappBtn = document.getElementById('whatsappOrderBtn');
 const headPills = document.querySelectorAll('#headsGroup .pill');
 const sizePills = document.querySelectorAll('#sizeGroup .pill');
+const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+
+function formatINR(value) {
+  return `₹${Math.round(value).toLocaleString('en-IN')}`;
+}
+
+function animateTotalTo(targetTotal) {
+  if (rafId) cancelAnimationFrame(rafId);
+
+  if (prefersReducedMotion.matches || displayedTotal === targetTotal) {
+    displayedTotal = targetTotal;
+    totalPriceEl.textContent = formatINR(targetTotal);
+    return;
+  }
+
+  const startTotal = displayedTotal;
+  const startTime = performance.now();
+  const duration = 320;
+
+  totalPriceEl.classList.remove('pulse');
+  void totalPriceEl.offsetWidth;
+  totalPriceEl.classList.add('pulse');
+  clearTimeout(pulseTimeout);
+  pulseTimeout = setTimeout(() => totalPriceEl.classList.remove('pulse'), 280);
+
+  function step(now) {
+    const progress = Math.min((now - startTime) / duration, 1);
+    const eased = 1 - Math.pow(1 - progress, 3);
+    displayedTotal = startTotal + (targetTotal - startTotal) * eased;
+    totalPriceEl.textContent = formatINR(progress === 1 ? targetTotal : displayedTotal);
+
+    if (progress < 1) {
+      rafId = requestAnimationFrame(step);
+    } else {
+      displayedTotal = targetTotal;
+      rafId = null;
+    }
+  }
+
+  rafId = requestAnimationFrame(step);
+}
 
 function updateQuote() {
   const total = (selectedHeads * PRICE_PER_HEAD) + sizeExtra;
   const headLabel = selectedHeads === 1 ? '1 Head' : `${selectedHeads} Heads`;
 
-  totalPriceEl.textContent = `₹${total.toLocaleString('en-IN')}`;
+  animateTotalTo(total);
   summaryTextEl.textContent = `${headLabel} · ${selectedSize} Paper`;
 
-  const message = `Hi Sachin Art Studio, I'd like to order a custom pencil portrait.\n• Heads: ${headLabel}\n• Paper Size: ${selectedSize}\n• Estimated Price: ₹${total.toLocaleString('en-IN')}`;
+  const message = `Hi Sachin Art Studio, I'd like to order a custom pencil portrait.\n• Heads: ${headLabel}\n• Paper Size: ${selectedSize}\n• Estimated Price: ${formatINR(total)}`;
   whatsappBtn.href = `https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(message)}`;
 }
 
@@ -165,4 +209,5 @@ document.querySelectorAll('.select-plan').forEach(btn => {
   });
 });
 
+totalPriceEl.textContent = formatINR(displayedTotal);
 updateQuote();
